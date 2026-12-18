@@ -130,6 +130,10 @@
             class="pulse-cta px-10 py-4 rounded-full bg-white text-slate-900 font-bold text-sm sm:text-base tracking-widest uppercase shadow-2xl hover:bg-white/95 active:scale-95 transition cursor-pointer">
             JUGAR
         </button>
+        <button id="skins-btn" type="button"
+            class="mt-3 px-6 py-2.5 rounded-full bg-white/15 hover:bg-white/25 active:scale-95 backdrop-blur-md border border-white/25 text-white font-semibold text-xs tracking-widest uppercase transition cursor-pointer">
+            🎨 SKINS
+        </button>
         <p class="mt-4 text-xs text-white/75 font-medium">
             Clic, toque en pantalla o <span class="px-1.5 py-0.5 rounded bg-white/20 text-white font-semibold">ESPACIO</span> / <span class="px-1.5 py-0.5 rounded bg-white/20 text-white font-semibold">ENTER</span>
         </p>
@@ -149,6 +153,35 @@
             <button id="retry-btn" type="button"
                 class="w-full py-3.5 rounded-2xl bg-white text-slate-900 font-bold text-sm tracking-widest uppercase shadow-lg hover:bg-white/90 active:scale-95 transition cursor-pointer">
                 REINICIAR
+            </button>
+            <button id="skins-btn-over" type="button"
+                class="mt-2.5 w-full py-2.5 rounded-2xl bg-white/15 hover:bg-white/25 active:scale-95 border border-white/20 text-white font-semibold text-xs tracking-widest uppercase transition cursor-pointer">
+                🎨 SKINS
+            </button>
+        </div>
+    </div>
+
+    <!-- Modal / Overlay de Menú de SKINS -->
+    <div id="skins-modal" class="hidden fixed inset-0 z-[60] pointer-events-auto flex-col items-center justify-center p-4 sm:p-6 bg-slate-950/65 backdrop-blur-md">
+        <div class="w-full max-w-md rounded-3xl bg-slate-900/90 border border-white/20 shadow-2xl p-5 sm:p-6 text-white">
+            <div class="flex items-center justify-between mb-4">
+                <div>
+                    <h2 class="text-xl font-extrabold tracking-wide uppercase">Skins de Bloques</h2>
+                    <p class="text-xs text-white/65 mt-0.5">Se desbloquean según tu récord: <span id="skins-best-label" class="font-bold text-amber-300">0</span> pts</p>
+                </div>
+                <button id="close-skins-btn" type="button" aria-label="Cerrar skins"
+                    class="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 active:scale-95 border border-white/15 flex items-center justify-center text-white font-bold text-sm transition cursor-pointer">
+                    ✕
+                </button>
+            </div>
+
+            <div id="skins-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-5">
+                <!-- Tarjetas generadas dinámicamente -->
+            </div>
+
+            <button id="done-skins-btn" type="button"
+                class="w-full py-3 rounded-2xl bg-white text-slate-900 font-bold text-xs tracking-widest uppercase shadow-lg hover:bg-white/90 active:scale-95 transition cursor-pointer">
+                LISTO
             </button>
         </div>
     </div>
@@ -172,7 +205,125 @@
             const GROW_AMOUNT = 0.25;          // Incremento de tamaño en eje actual
             const GRAVITY = 28;                // Gravedad de piezas cortadas
             const STORAGE_KEY = 'stack_3d_best_score_v2';
+            const SKIN_STORAGE_KEY = 'stack3d_skin';
             const START_HUE = Math.random() * 360;
+
+            // Definición de las 6 skins desbloqueables cada 20 puntos de récord
+            const SKINS = [
+                {
+                    id: 'classic',
+                    name: 'Clásico Pastel',
+                    req: 0,
+                    preview: 'linear-gradient(135deg, #60a5fa 0%, #c084fc 50%, #fb7185 100%)',
+                    bgGradient: (level) => {
+                        const topHue = (START_HUE + level * 8 + 190) % 360;
+                        const bottomHue = (START_HUE + level * 8 + 150) % 360;
+                        return `linear-gradient(180deg, hsl(${topHue}, 36%, 22%) 0%, hsl(${bottomHue}, 42%, 34%) 100%)`;
+                    },
+                    getColor: (level) => new THREE.Color(`hsl(${(START_HUE + level * 8) % 360}, 68%, 64%)`),
+                    createMaterial: (color) => new THREE.MeshLambertMaterial({ color })
+                },
+                {
+                    id: 'neon',
+                    name: 'Neón Ciber',
+                    req: 20,
+                    preview: 'linear-gradient(135deg, #06b6d4 0%, #d946ef 50%, #84cc16 100%)',
+                    bgGradient: () => 'linear-gradient(180deg, #090b1a 0%, #1a1033 100%)',
+                    getColor: (level) => {
+                        const hues = [185, 310, 85, 195, 290, 145];
+                        return new THREE.Color(`hsl(${hues[level % hues.length]}, 95%, 55%)`);
+                    },
+                    createMaterial: (color) => new THREE.MeshStandardMaterial({
+                        color: new THREE.Color(0x111827),
+                        emissive: color,
+                        emissiveIntensity: 0.78,
+                        roughness: 0.25,
+                        metalness: 0.6
+                    })
+                },
+                {
+                    id: 'marble',
+                    name: 'Mármol Dorado',
+                    req: 40,
+                    preview: 'linear-gradient(135deg, #fef9c3 0%, #e5c07b 55%, #b45309 100%)',
+                    bgGradient: () => 'linear-gradient(180deg, #27221d 0%, #44392e 100%)',
+                    getColor: (level) => {
+                        const palette = [0xf8f5ec, 0xf1e7d0, 0xe8d5b5, 0xdcb97c, 0xf4ece1, 0xc9a25e];
+                        return new THREE.Color(palette[level % palette.length]);
+                    },
+                    createMaterial: (color) => new THREE.MeshStandardMaterial({
+                        color,
+                        roughness: 0.35,
+                        metalness: 0.28
+                    })
+                },
+                {
+                    id: 'lava',
+                    name: 'Lava Volcánica',
+                    req: 60,
+                    preview: 'linear-gradient(135deg, #292524 0%, #dc2626 50%, #facc15 100%)',
+                    bgGradient: () => 'linear-gradient(180deg, #1b0c0c 0%, #3b130d 100%)',
+                    getColor: (level) => {
+                        const palette = [0x3a2e2c, 0x991b1b, 0xdc2626, 0xea580c, 0xf59e0b, 0xfacc15];
+                        return new THREE.Color(palette[level % palette.length]);
+                    },
+                    createMaterial: (color, level) => new THREE.MeshStandardMaterial({
+                        color,
+                        emissive: new THREE.Color(level % 6 === 0 ? 0x7f1d1d : 0xc2410c),
+                        emissiveIntensity: 0.32,
+                        roughness: 0.65,
+                        metalness: 0.1
+                    })
+                },
+                {
+                    id: 'crystal',
+                    name: 'Cristal Glacial',
+                    req: 80,
+                    preview: 'linear-gradient(135deg, #e0f2fe 0%, #38bdf8 50%, #1d4ed8 100%)',
+                    bgGradient: () => 'linear-gradient(180deg, #0c243c 0%, #1e3a5f 100%)',
+                    getColor: (level) => {
+                        const palette = [0xe0f2fe, 0xbae6fd, 0x7dd3fc, 0x38bdf8, 0x0ea5e9, 0x2563eb];
+                        return new THREE.Color(palette[level % palette.length]);
+                    },
+                    createMaterial: (color) => new THREE.MeshPhongMaterial({
+                        color,
+                        transparent: true,
+                        opacity: 0.85,
+                        shininess: 110,
+                        specular: new THREE.Color(0xffffff)
+                    })
+                },
+                {
+                    id: 'galaxy',
+                    name: 'Galaxia Suprema',
+                    req: 100,
+                    preview: 'linear-gradient(135deg, #312e81 0%, #9333ea 45%, #ec4899 75%, #22d3ee 100%)',
+                    bgGradient: () => 'linear-gradient(180deg, #090617 0%, #1e1340 100%)',
+                    getColor: (level) => {
+                        const palette = [0x4338ca, 0x6d28d9, 0x9333ea, 0xc026d3, 0xdb2777, 0x06b6d4];
+                        return new THREE.Color(palette[level % palette.length]);
+                    },
+                    createMaterial: (color) => new THREE.MeshStandardMaterial({
+                        color,
+                        emissive: color,
+                        emissiveIntensity: 0.25,
+                        roughness: 0.22,
+                        metalness: 0.78
+                    })
+                }
+            ];
+
+            let currentSkinId = 'classic';
+            try {
+                const savedSkin = localStorage.getItem(SKIN_STORAGE_KEY);
+                if (savedSkin && SKINS.some(s => s.id === savedSkin)) {
+                    currentSkinId = savedSkin;
+                }
+            } catch (e) {}
+
+            function getActiveSkin() {
+                return SKINS.find(s => s.id === currentSkinId) || SKINS[0];
+            }
 
             // Estados claros del juego: 'START' | 'PLAYING' | 'GAMEOVER'
             let gameState = 'START';
@@ -279,6 +430,13 @@
             const newRecordBadge = document.getElementById('new-record-badge');
             const playBtn = document.getElementById('play-btn');
             const retryBtn = document.getElementById('retry-btn');
+            const skinsBtn = document.getElementById('skins-btn');
+            const skinsBtnOver = document.getElementById('skins-btn-over');
+            const skinsModal = document.getElementById('skins-modal');
+            const skinsGrid = document.getElementById('skins-grid');
+            const skinsBestLabel = document.getElementById('skins-best-label');
+            const closeSkinsBtn = document.getElementById('close-skins-btn');
+            const doneSkinsBtn = document.getElementById('done-skins-btn');
             const muteBtn = document.getElementById('mute-btn');
             const iconSoundOn = document.getElementById('icon-sound-on');
             const iconSoundOff = document.getElementById('icon-sound-off');
@@ -345,14 +503,11 @@
             // 5. COLORES DINÁMICOS
             // =========================================================================
             function getBlockColor(level) {
-                const hue = (START_HUE + level * 8) % 360;
-                return new THREE.Color(`hsl(${hue}, 68%, 64%)`);
+                return getActiveSkin().getColor(level);
             }
 
             function updateDynamicBackground(level) {
-                const topHue = (START_HUE + level * 8 + 190) % 360;
-                const bottomHue = (START_HUE + level * 8 + 150) % 360;
-                document.body.style.background = `linear-gradient(180deg, hsl(${topHue}, 36%, 22%) 0%, hsl(${bottomHue}, 42%, 34%) 100%)`;
+                document.body.style.background = getActiveSkin().bgGradient(level);
             }
 
             // =========================================================================
@@ -372,17 +527,15 @@
             }
             bestScoreEl.textContent = bestScore;
 
+            // Si la skin guardada supera el récord actual (ej. localStorage borrado), volver a clásica
+            if (getActiveSkin().req > bestScore) {
+                currentSkinId = 'classic';
+            }
+
             let moveDirection = 1;
-            let currentAxis = 'x';
-            let lastTime = 0;
-
-            let targetCameraY = 10;
-            let targetLookAtY = 0;
-            let targetZoom = 1;
-
-            function createBlockMesh(width, height, depth, color) {
+            function createBlockMesh(width, height, depth, color, level = 0) {
                 const geometry = new THREE.BoxGeometry(width, height, depth);
-                const material = new THREE.MeshLambertMaterial({ color });
+                const material = getActiveSkin().createMaterial(color, level);
                 const mesh = new THREE.Mesh(geometry, material);
                 mesh.castShadow = true;
                 mesh.receiveShadow = true;
@@ -390,7 +543,17 @@
             }
 
             function addStackBlock(x, y, z, width, depth, color) {
-                const mesh = createBlockMesh(width, BOX_HEIGHT, depth, color);
+                const mesh = createBlockMesh(width, BOX_HEIGHT, depth, color, stack.length);
+                mesh.position.set(x, y, z);
+                scene.add(mesh);
+
+                const block = { mesh, x, y, z, width, depth, color };
+                stack.push(block);
+                return block;
+            }
+
+            function addOverhang(x, y, z, width, depth, color, axis, dir) {
+                const mesh = createBlockMesh(width, BOX_HEIGHT, depth, color, stack.length);
                 mesh.position.set(x, y, z);
                 scene.add(mesh);
 
@@ -492,7 +655,7 @@
                 // Base fija: 3.0 x 2.0 x 3.0
                 // Cara superior exactamente en y = 0.0 (para que el primer bloque de altura 0.6
                 // apoye con su cara inferior en y = 0.0 y su centro en y = 0.3).
-                const baseMesh = createBlockMesh(INITIAL_SIZE, BASE_HEIGHT, INITIAL_SIZE, baseColor);
+                const baseMesh = createBlockMesh(INITIAL_SIZE, BASE_HEIGHT, INITIAL_SIZE, baseColor, 0);
                 baseMesh.position.set(0, -BASE_HEIGHT / 2, 0);
                 scene.add(baseMesh);
 
@@ -524,7 +687,7 @@
                 const z = currentAxis === 'z' ? top.z + startOffset : top.z;
                 const y = (nextLevel - 0.5) * BOX_HEIGHT;
 
-                const mesh = createBlockMesh(top.width, BOX_HEIGHT, top.depth, nextColor);
+                const mesh = createBlockMesh(top.width, BOX_HEIGHT, top.depth, nextColor, nextLevel);
                 mesh.position.set(x, y, z);
                 scene.add(mesh);
 
@@ -540,235 +703,143 @@
             }
 
             // =========================================================================
-            // 7. FLUJO PRINCIPAL: INICIAR, COLOCAR BLOQUE Y GAME OVER
+            // 9. MENÚ DE SKINS
             // =========================================================================
-            function startGame() {
-                initAudio();
-                initBaseTower();
-
-                score = 0;
-                combo = 0;
-                scoreEl.textContent = '0';
-                updateComboUI(0);
-
-                startScreen.classList.add('hidden');
-                gameoverScreen.classList.add('hidden');
-                gameoverScreen.classList.remove('flex');
-                scoreContainer.classList.remove('opacity-0');
-
-                gameState = 'PLAYING';
-                spawnNextBlock();
-            }
-
-            function placeBlock() {
-                if (gameState !== 'PLAYING' || !currentBlock) return;
-
-                const top = stack[stack.length - 1];
-                const curr = currentBlock;
-                const axis = currentAxis;
-                const delta = axis === 'x' ? curr.x - top.x : curr.z - top.z;
-                const overhangSize = Math.abs(delta);
-                const blockSize = axis === 'x' ? top.width : top.depth;
-                const overlap = blockSize - overhangSize;
-
-                // Fallo total: fuera de la torre
-                if (overlap <= 0.01) {
-                    const dir = delta >= 0 ? 1 : -1;
-                    addOverhang(curr.x, curr.y, curr.z, curr.width, curr.depth, curr.color, axis, dir);
-                    disposeObject(curr.mesh);
-                    currentBlock = null;
-                    triggerGameOver();
-                    return;
-                }
-
-                let newWidth = top.width;
-                let newDepth = top.depth;
-                let newX = top.x;
-                let newZ = top.z;
-
-                // ¡PERFECTO!
-                if (overhangSize <= PERFECT_TOLERANCE) {
-                    combo++;
-                    let grew = false;
-
-                    if (combo >= COMBO_GROW_THRESHOLD) {
-                        if (axis === 'x') {
-                            const updated = Math.min(INITIAL_SIZE, newWidth + GROW_AMOUNT);
-                            grew = updated > newWidth;
-                            newWidth = updated;
-                        } else {
-                            const updated = Math.min(INITIAL_SIZE, newDepth + GROW_AMOUNT);
-                            grew = updated > newDepth;
-                            newDepth = updated;
-                        }
+            function applySkinImmediately() {
+                const skin = getActiveSkin();
+                stack.forEach((b, idx) => {
+                    const newColor = skin.getColor(idx);
+                    b.color = newColor;
+                    if (b.mesh && b.mesh.material) {
+                        b.mesh.material.dispose();
                     }
-
-                    playPlaceSound(combo);
-                    spawnPerfectRipple(newX, curr.y, newZ, newWidth, newDepth, grew);
-                    showPerfectBanner(grew ? '¡TAMAÑO +!' : '¡PERFECTO!', grew);
-                    updateComboUI(combo);
-                } else {
-                    // Corte exacto en 3D
-                    combo = 0;
-                    updateComboUI(0);
-                    playPlaceSound(0);
-
-                    const dir = delta > 0 ? 1 : -1;
-                    if (axis === 'x') {
-                        newWidth = overlap;
-                        newX = top.x + delta / 2;
-                        const cutX = newX + dir * (newWidth / 2 + overhangSize / 2);
-                        addOverhang(cutX, curr.y, top.z, overhangSize, top.depth, curr.color, 'x', dir);
-                    } else {
-                        newDepth = overlap;
-                        newZ = top.z + delta / 2;
-                        const cutZ = newZ + dir * (newDepth / 2 + overhangSize / 2);
-                        addOverhang(top.x, curr.y, cutZ, top.width, overhangSize, curr.color, 'z', dir);
+                    b.mesh.material = skin.createMaterial(newColor, idx);
+                });
+                if (currentBlock && currentBlock.mesh) {
+                    const nextLevel = stack.length;
+                    const newColor = skin.getColor(nextLevel);
+                    currentBlock.color = newColor;
+                    if (currentBlock.mesh.material) {
+                        currentBlock.mesh.material.dispose();
                     }
+                    currentBlock.mesh.material = skin.createMaterial(newColor, nextLevel);
                 }
-
-                disposeObject(curr.mesh);
-                currentBlock = null;
-
-                addStackBlock(newX, curr.y, newZ, newWidth, newDepth, curr.color);
-
-                score = stack.length - 1;
-                scoreEl.textContent = String(score);
                 updateDynamicBackground(score);
-
-                targetLookAtY = score * BOX_HEIGHT;
-                targetCameraY = 10 + targetLookAtY;
-
-                spawnNextBlock();
             }
 
-            function triggerGameOver() {
-                gameState = 'GAMEOVER';
-                playGameOverSound();
-                updateComboUI(0);
+            function renderSkinsMenu() {
+                skinsBestLabel.textContent = String(bestScore);
+                skinsGrid.innerHTML = '';
 
-                let isNewRecord = false;
-                if (score > bestScore) {
-                    bestScore = score;
-                    try {
-                        localStorage.setItem(STORAGE_KEY, String(bestScore));
-                    } catch (e) {}
-                    bestScoreEl.textContent = String(bestScore);
-                    isNewRecord = true;
-                }
+                SKINS.forEach((skin) => {
+                    const unlocked = bestScore >= skin.req;
+                    const equipped = currentSkinId === skin.id;
 
-                finalScoreEl.textContent = String(score);
-                finalBestEl.textContent = String(bestScore);
-                newRecordBadge.classList.toggle('hidden', !isNewRecord);
+                    const card = document.createElement('button');
+                    card.type = 'button';
+                    card.className = [
+                        'flex flex-col items-center p-2.5 rounded-2xl border text-center transition',
+                        equipped
+                            ? 'bg-white/20 border-amber-300 shadow-[0_0_16px_rgba(252,211,77,0.35)] cursor-pointer'
+                            : unlocked
+                                ? 'bg-white/10 border-white/15 hover:bg-white/20 active:scale-95 cursor-pointer'
+                                : 'bg-slate-950/50 border-white/10 opacity-65 cursor-not-allowed'
+                    ].join(' ');
 
-                const towerHeight = Math.max(stack.length * BOX_HEIGHT, 4);
-                targetLookAtY = towerHeight * 0.45;
-                targetCameraY = towerHeight * 0.45 + 10;
-                targetZoom = Math.max(0.35, Math.min(0.9, 10 / (towerHeight + 4)));
+                    const preview = document.createElement('div');
+                    preview.className = 'w-full h-11 rounded-xl mb-2 border border-white/25 shadow-inner';
+                    preview.style.background = skin.preview;
 
-                gameoverScreen.classList.remove('hidden');
-                gameoverScreen.classList.add('flex');
-            }
+                    const nameEl = document.createElement('div');
+                    nameEl.className = 'text-xs font-bold leading-tight text-white';
+                    nameEl.textContent = skin.name;
 
-            // =========================================================================
-            // 8. BUCLE DE ANIMACIÓN
-            // =========================================================================
-            function animate(now) {
-                requestAnimationFrame(animate);
-                const dt = Math.min((now - lastTime) / 1000, 0.05) || 0.016;
-                lastTime = now;
+                    const reqEl = document.createElement('div');
+                    reqEl.className = 'text-[10px] text-white/60 mt-0.5';
+                    reqEl.textContent = skin.req === 0 ? 'Inicial' : `${skin.req} pts`;
 
-                if (gameState === 'PLAYING' && currentBlock) {
-                    const speed = Math.min(BASE_SPEED + score * SPEED_INCREMENT, MAX_SPEED);
-                    const step = speed * dt * moveDirection;
-
-                    if (currentAxis === 'x') {
-                        currentBlock.x += step;
-                        if (currentBlock.x > MOVE_RANGE) {
-                            currentBlock.x = MOVE_RANGE;
-                            moveDirection = -1;
-                        } else if (currentBlock.x < -MOVE_RANGE) {
-                            currentBlock.x = -MOVE_RANGE;
-                            moveDirection = 1;
-                        }
+                    const statusEl = document.createElement('div');
+                    if (equipped) {
+                        statusEl.className = 'mt-1.5 px-2 py-0.5 rounded-full bg-amber-300 text-slate-950 text-[10px] font-extrabold tracking-wider uppercase';
+                        statusEl.textContent = 'EQUIPADA';
+                    } else if (unlocked) {
+                        statusEl.className = 'mt-1.5 px-2 py-0.5 rounded-full bg-white/20 text-white text-[10px] font-bold tracking-wider uppercase';
+                        statusEl.textContent = 'ELEGIR';
                     } else {
-                        currentBlock.z += step;
-                        if (currentBlock.z > MOVE_RANGE) {
-                            currentBlock.z = MOVE_RANGE;
-                            moveDirection = -1;
-                        } else if (currentBlock.z < -MOVE_RANGE) {
-                            currentBlock.z = -MOVE_RANGE;
-                            moveDirection = 1;
-                        }
+                        statusEl.className = 'mt-1.5 px-2 py-0.5 rounded-full bg-black/40 text-white/75 text-[10px] font-bold tracking-wider uppercase';
+                        statusEl.textContent = `🔒 ${skin.req} PTS`;
                     }
-                    currentBlock.mesh.position.set(currentBlock.x, currentBlock.y, currentBlock.z);
-                }
 
-                // Física de piezas cortadas cayendo
-                for (let i = overhangs.length - 1; i >= 0; i--) {
-                    const o = overhangs[i];
-                    o.vy -= GRAVITY * dt;
-                    o.mesh.position.x += o.vx * dt;
-                    o.mesh.position.y += o.vy * dt;
-                    o.mesh.position.z += o.vz * dt;
-                    o.mesh.rotation.x += o.rotX * dt;
-                    o.mesh.rotation.z += o.rotZ * dt;
+                    card.appendChild(preview);
+                    card.appendChild(nameEl);
+                    card.appendChild(reqEl);
+                    card.appendChild(statusEl);
 
-                    if (o.mesh.position.y < camera.position.y - 24) {
-                        disposeObject(o.mesh);
-                        overhangs.splice(i, 1);
-                    }
-                }
+                    card.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        if (!unlocked) return;
+                        currentSkinId = skin.id;
+                        try {
+                            localStorage.setItem(SKIN_STORAGE_KEY, skin.id);
+                        } catch (err) {}
+                        applySkinImmediately();
+                        renderSkinsMenu();
+                    });
 
-                // Ondas expansivas de ¡PERFECTO! / ¡TAMAÑO +!
-                for (let i = ripples.length - 1; i >= 0; i--) {
-                    const r = ripples[i];
-                    r.life -= dt * (r.isGrowth ? 1.5 : 2.2);
-                    if (r.life <= 0) {
-                        disposeObject(r.mesh);
-                        ripples.splice(i, 1);
-                    } else {
-                        const scale = 1 + (1 - r.life) * (r.isGrowth ? 1.1 : 0.65);
-                        r.mesh.scale.set(scale, 1, scale);
-                        r.mesh.material.opacity = r.life * (r.isGrowth ? 0.95 : 0.85);
-                    }
-                }
+                    skinsGrid.appendChild(card);
+                });
+            }
 
-                // Movimiento suave de cámara
-                camera.position.y += (targetCameraY - camera.position.y) * Math.min(1, dt * 6);
-                const currentLookY = camera.position.y - 10;
+            function openSkinsModal() {
+                renderSkinsMenu();
+                skinsModal.classList.remove('hidden');
+                skinsModal.classList.add('flex');
+            }
 
-                if (gameState === 'GAMEOVER') {
-                    const angle = now * 0.00038;
-                    const radius = 14.14;
-                    camera.position.x = Math.cos(angle) * radius;
-                    camera.position.z = Math.sin(angle) * radius;
-                    camera.lookAt(0, targetLookAtY, 0);
-                } else {
-                    camera.position.x += (10 - camera.position.x) * Math.min(1, dt * 6);
-                    camera.position.z += (10 - camera.position.z) * Math.min(1, dt * 6);
-                    camera.lookAt(0, currentLookY, 0);
-                }
-
-                if (Math.abs(camera.zoom - targetZoom) > 0.001) {
-                    camera.zoom += (targetZoom - camera.zoom) * Math.min(1, dt * 3.5);
-                    camera.updateProjectionMatrix();
-                }
-
-                renderer.render(scene, camera);
+            function closeSkinsModal() {
+                skinsModal.classList.add('hidden');
+                skinsModal.classList.remove('flex');
             }
 
             // =========================================================================
-            // 9. EVENT LISTENERS (SIN e.preventDefault() EN #play-btn)
+            // 10. EVENT LISTENERS (SIN e.preventDefault() EN #play-btn)
             // =========================================================================
             playBtn.addEventListener('click', (e) => {
                 e.stopPropagation();
+                closeSkinsModal();
                 startGame();
             });
 
             retryBtn.addEventListener('click', (e) => {
                 e.stopPropagation();
+                closeSkinsModal();
                 startGame();
+            });
+
+            skinsBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                openSkinsModal();
+            });
+
+            skinsBtnOver.addEventListener('click', (e) => {
+                e.stopPropagation();
+                openSkinsModal();
+            });
+
+            closeSkinsBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                closeSkinsModal();
+            });
+
+            doneSkinsBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                closeSkinsModal();
+            });
+
+            skinsModal.addEventListener('click', (e) => {
+                if (e.target === skinsModal) {
+                    closeSkinsModal();
+                }
             });
 
             muteBtn.addEventListener('click', (e) => {
@@ -787,6 +858,11 @@
 
             // Teclado: Espacio o Enter para iniciar/reiniciar y Espacio para soltar bloque
             window.addEventListener('keydown', (e) => {
+                if (e.code === 'Escape' && !skinsModal.classList.contains('hidden')) {
+                    closeSkinsModal();
+                    return;
+                }
+                if (!skinsModal.classList.contains('hidden')) return;
                 if (e.code === 'Space' || e.code === 'Enter') {
                     if (e.repeat) return;
                     if (gameState === 'START' || gameState === 'GAMEOVER') {
