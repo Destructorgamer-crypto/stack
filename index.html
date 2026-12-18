@@ -1,0 +1,799 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Stack 3D</title>
+    <!-- Tailwind CSS para UI limpia y responsive -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js desde CDN -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;500;700;800&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: manipulation;
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            font-family: 'Inter', sans-serif;
+            background: #1a1f2e;
+            transition: background 0.8s ease;
+        }
+
+        #canvas-container {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        .text-shadow-soft {
+            text-shadow: 0 4px 24px rgba(0, 0, 0, 0.22);
+        }
+
+        .fade-in {
+            animation: fadeIn 0.35s ease forwards;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(8px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        @keyframes pulseSubtle {
+            0%, 100% { transform: scale(1); opacity: 0.92; }
+            50% { transform: scale(1.04); opacity: 1; }
+        }
+
+        .pulse-cta {
+            animation: pulseSubtle 2s ease-in-out infinite;
+        }
+
+        @keyframes perfectPop {
+            0% { opacity: 0; transform: translate(-50%, 10px) scale(0.8); }
+            25% { opacity: 1; transform: translate(-50%, -12px) scale(1.12); }
+            100% { opacity: 0; transform: translate(-50%, -44px) scale(1); }
+        }
+
+        .perfect-pop {
+            animation: perfectPop 0.75s ease-out forwards;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Contenedor del canvas 3D -->
+    <div id="canvas-container"></div>
+
+    <!-- HUD Minimalista -->
+    <div class="fixed inset-0 z-10 pointer-events-none flex flex-col justify-between p-5 sm:p-8">
+        <!-- Fila superior: Récord y botón de silencio -->
+        <div class="flex items-start justify-between w-full">
+            <div class="flex flex-col items-start">
+                <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 backdrop-blur-md border border-white/20 text-white text-xs font-semibold tracking-wider uppercase shadow-sm">
+                    <span>★</span>
+                    <span>Récord: <span id="best-score">0</span></span>
+                </div>
+            </div>
+
+            <button id="mute-btn" type="button" aria-label="Silenciar audio"
+                class="pointer-events-auto p-3 rounded-full bg-white/15 hover:bg-white/25 active:scale-95 backdrop-blur-md border border-white/20 text-white transition shadow-sm cursor-pointer">
+                <!-- Icono sonido activo -->
+                <svg id="icon-sound-on" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5z"></path>
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M15.54 8.46a5 5 0 010 7.07M19.07 4.93a10 10 0 010 14.14"></path>
+                </svg>
+                <!-- Icono sonido silenciado -->
+                <svg id="icon-sound-off" class="w-5 h-5 hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5z"></path>
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M23 9l-6 6M17 9l6 6"></path>
+                </svg>
+            </button>
+        </div>
+
+        <!-- Puntuación grande centrada arriba -->
+        <div id="score-container" class="absolute top-14 sm:top-16 left-1/2 -translate-x-1/2 text-center transition-opacity duration-300 opacity-0">
+            <div id="score" class="text-6xl sm:text-8xl font-extrabold text-white tracking-tight text-shadow-soft leading-none">0</div>
+            <div id="combo-indicator" class="mt-2 flex flex-col items-center gap-1 opacity-0 transition-opacity duration-200">
+                <div class="text-xs sm:text-sm font-bold tracking-widest uppercase text-white/95">
+                    COMBO <span id="combo-value">1</span>/5
+                </div>
+                <div id="combo-dots" class="flex items-center gap-1.5">
+                    <span class="w-2.5 h-2.5 rounded-full bg-white/30 transition-all duration-150"></span>
+                    <span class="w-2.5 h-2.5 rounded-full bg-white/30 transition-all duration-150"></span>
+                    <span class="w-2.5 h-2.5 rounded-full bg-white/30 transition-all duration-150"></span>
+                    <span class="w-2.5 h-2.5 rounded-full bg-white/30 transition-all duration-150"></span>
+                    <span class="w-2.5 h-2.5 rounded-full bg-white/30 transition-all duration-150"></span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Feedback flotante de ¡PERFECTO! -->
+        <div id="perfect-banner" class="hidden absolute top-1/3 left-1/2 text-2xl sm:text-3xl font-extrabold tracking-widest text-white uppercase text-shadow-soft whitespace-nowrap">
+            ¡PERFECTO!
+        </div>
+
+        <!-- Pantalla inicial ligera -->
+        <div id="start-screen" class="flex flex-col items-center justify-center my-auto text-center fade-in">
+            <h1 class="text-5xl sm:text-7xl font-extrabold tracking-tight text-white text-shadow-soft mb-3">
+                STACK <span class="font-light opacity-90">3D</span>
+            </h1>
+            <p class="text-sm sm:text-base font-medium text-white/85 tracking-wide mb-8">
+                Apila los bloques con precisión
+            </p>
+            <button id="start-btn" type="button"
+                class="pointer-events-auto pulse-cta px-9 py-4 rounded-full bg-white text-slate-900 font-bold text-sm sm:text-base tracking-widest uppercase shadow-2xl hover:bg-white/95 active:scale-95 transition cursor-pointer">
+                TOCA PARA JUGAR
+            </button>
+            <p class="mt-4 text-xs text-white/70 font-medium">
+                Clic, toque en pantalla o <span class="px-1.5 py-0.5 rounded bg-white/20 text-white font-semibold">ESPACIO</span>
+            </p>
+        </div>
+
+        <!-- Pantalla Game Over -->
+        <div id="gameover-screen" class="hidden flex-col items-center justify-end pb-10 sm:pb-14 text-center fade-in">
+            <div class="px-8 py-6 rounded-3xl bg-slate-950/45 backdrop-blur-xl border border-white/20 shadow-2xl max-w-xs w-full">
+                <div class="text-xs font-bold tracking-widest uppercase text-white/70 mb-1">Torre completada</div>
+                <div id="final-score" class="text-5xl font-extrabold text-white mb-1">0</div>
+                <div id="new-record-badge" class="hidden inline-block mb-4 px-3 py-1 rounded-full bg-amber-400/90 text-slate-950 text-xs font-extrabold tracking-wider uppercase">
+                    ¡Nuevo Récord!
+                </div>
+                <div id="final-best-text" class="text-xs font-medium text-white/80 mb-5">
+                    Mejor marca: <span id="final-best" class="font-bold text-white">0</span>
+                </div>
+                <button id="restart-btn" type="button"
+                    class="pointer-events-auto w-full py-3.5 rounded-2xl bg-white text-slate-900 font-bold text-sm tracking-widest uppercase shadow-lg hover:bg-white/90 active:scale-95 transition cursor-pointer">
+                    REINICIAR
+                </button>
+            </div>
+        </div>
+
+        <!-- Espacio inferior vacío para equilibrio visual -->
+        <div class="h-4"></div>
+    </div>
+
+    <script>
+        (() => {
+            'use strict';
+
+            // =========================================================================
+            // 1. CONFIGURACIÓN Y CONSTANTES DEL JUEGO
+            // =========================================================================
+            const BOX_HEIGHT = 1;
+            const INITIAL_SIZE = 3.0;
+            const MOVE_RANGE = 4.6;
+            const BASE_SPEED = 4.0;
+            const MAX_SPEED = 12.0;
+            const SPEED_INCREMENT = 0.18;     // Aumenta progresivamente con cada piso
+            const PERFECT_TOLERANCE = 0.14;   // Error máximo para encajar perfecto
+            const COMBO_GROW_THRESHOLD = 5;   // Perfectos seguidos para empezar a crecer
+            const GROW_AMOUNT = 0.25;         // Cuánto crece el bloque en racha
+            const GRAVITY = 28;               // Gravedad para piezas cortadas
+            const STORAGE_KEY = 'stack_3d_best_score';
+
+            // Paleta de tonos pastel/vibrantes que rotan suavemente al subir
+            const START_HUE = Math.random() * 360;
+
+            // =========================================================================
+            // 2. AUDIO SINTETIZADO (WEB AUDIO API)
+            // =========================================================================
+            let audioCtx = null;
+            let isMuted = false;
+
+            function initAudio() {
+                if (!audioCtx) {
+                    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+                    if (AudioContextClass) {
+                        audioCtx = new AudioContextClass();
+                    }
+                }
+                if (audioCtx && audioCtx.state === 'suspended') {
+                    audioCtx.resume();
+                }
+            }
+
+            // Notas musicales en escala pentatónica mayor para que cada combo suene armónico
+            const PENTATONIC_SEMITONES = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24];
+
+            function playPlaceSound(combo) {
+                if (isMuted || !audioCtx) return;
+                const now = audioCtx.currentTime;
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+
+                if (combo > 0) {
+                    // Sonido cristalino que sube de tono con cada perfecto
+                    const idx = Math.min(combo - 1, PENTATONIC_SEMITONES.length - 1);
+                    const baseFreq = 329.63; // E4
+                    const freq = baseFreq * Math.pow(2, PENTATONIC_SEMITONES[idx] / 12);
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(freq, now);
+                    osc.frequency.exponentialRampToValueAtTime(freq * 1.015, now + 0.12);
+
+                    gain.gain.setValueAtTime(0.001, now);
+                    gain.gain.linearRampToValueAtTime(0.24, now + 0.015);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
+                } else {
+                    // Sonido suave y sordo al colocar normal
+                    const baseFreq = 190 + Math.min(stack.length * 3, 120);
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(baseFreq, now);
+                    osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.65, now + 0.11);
+
+                    gain.gain.setValueAtTime(0.001, now);
+                    gain.gain.linearRampToValueAtTime(0.18, now + 0.01);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+                }
+
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start(now);
+                osc.stop(now + 0.45);
+            }
+
+            function playGameOverSound() {
+                if (isMuted || !audioCtx) return;
+                const now = audioCtx.currentTime;
+                const freqs = [246.94, 196.00, 146.83]; // Descenso musical suave
+                freqs.forEach((f, i) => {
+                    const osc = audioCtx.createOscillator();
+                    const gain = audioCtx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(f, now + i * 0.09);
+                    gain.gain.setValueAtTime(0.001, now + i * 0.09);
+                    gain.gain.linearRampToValueAtTime(0.15, now + i * 0.09 + 0.02);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.09 + 0.35);
+                    osc.connect(gain);
+                    gain.connect(audioCtx.destination);
+                    osc.start(now + i * 0.09);
+                    osc.stop(now + i * 0.09 + 0.4);
+                });
+            }
+
+            // =========================================================================
+            // 3. REFERENCIAS DEL DOM
+            // =========================================================================
+            const container = document.getElementById('canvas-container');
+            const scoreContainer = document.getElementById('score-container');
+            const scoreEl = document.getElementById('score');
+            const bestScoreEl = document.getElementById('best-score');
+            const comboIndicator = document.getElementById('combo-indicator');
+            const comboValueEl = document.getElementById('combo-value');
+            const comboDots = Array.from(document.querySelectorAll('#combo-dots span'));
+            const perfectBanner = document.getElementById('perfect-banner');
+            const startScreen = document.getElementById('start-screen');
+            const gameoverScreen = document.getElementById('gameover-screen');
+            const finalScoreEl = document.getElementById('final-score');
+            const finalBestEl = document.getElementById('final-best');
+            const newRecordBadge = document.getElementById('new-record-badge');
+            const startBtn = document.getElementById('start-btn');
+            const restartBtn = document.getElementById('restart-btn');
+            const muteBtn = document.getElementById('mute-btn');
+            const iconSoundOn = document.getElementById('icon-sound-on');
+            const iconSoundOff = document.getElementById('icon-sound-off');
+
+            // =========================================================================
+            // 4. ESCENA THREE.JS Y CÁMARA ORTOGRÁFICA ISOMÉTRICA
+            // =========================================================================
+            let scene, camera, renderer;
+            const frustumSize = 11.5;
+
+            function initThree() {
+                scene = new THREE.Scene();
+
+                const aspect = window.innerWidth / window.innerHeight;
+                camera = new THREE.OrthographicCamera(
+                    (-frustumSize * aspect) / 2,
+                    (frustumSize * aspect) / 2,
+                    frustumSize / 2,
+                    -frustumSize / 2,
+                    -50,
+                    100
+                );
+
+                // Posición isométrica clásica
+                camera.position.set(10, 10, 10);
+                camera.lookAt(0, 0, 0);
+
+                renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+                renderer.setSize(window.innerWidth, window.innerHeight);
+                renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+                container.appendChild(renderer.domElement);
+
+                // Iluminación suave y cálida para resaltar las caras 3D
+                const ambientLight = new THREE.AmbientLight(0xffffff, 0.72);
+                scene.add(ambientLight);
+
+                const dirLight = new THREE.DirectionalLight(0xffffff, 0.55);
+                dirLight.position.set(10, 20, 12);
+                scene.add(dirLight);
+
+                const backLight = new THREE.DirectionalLight(0xdfe8ff, 0.25);
+                backLight.position.set(-10, -5, -10);
+                scene.add(backLight);
+
+                window.addEventListener('resize', onWindowResize);
+            }
+
+            function onWindowResize() {
+                const aspect = window.innerWidth / window.innerHeight;
+                camera.left = (-frustumSize * aspect) / 2;
+                camera.right = (frustumSize * aspect) / 2;
+                camera.top = frustumSize / 2;
+                camera.bottom = -frustumSize / 2;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            }
+
+            // =========================================================================
+            // 5. UTILIDADES DE COLOR (DEGRADADO PASTEL/VIBRANTE)
+            // =========================================================================
+            function getBlockColor(level) {
+                const hue = (START_HUE + level * 7) % 360;
+                const sat = 68;
+                const light = 64;
+                return new THREE.Color(`hsl(${hue}, ${sat}%, ${light}%)`);
+            }
+
+            function updateDynamicBackground(level) {
+                const topHue = (START_HUE + level * 7 + 190) % 360;
+                const bottomHue = (START_HUE + level * 7 + 150) % 360;
+                document.body.style.background = `linear-gradient(180deg, hsl(${topHue}, 36%, 22%) 0%, hsl(${bottomHue}, 42%, 34%) 100%)`;
+            }
+
+            // =========================================================================
+            // 6. ESTADO DEL JUEGO
+            // =========================================================================
+            let gameState = 'menu'; // 'menu' | 'playing' | 'gameover'
+            let stack = [];         // Bloques fijos en la torre
+            let overhangs = [];     // Piezas cortadas cayendo con física
+            let ripples = [];       // Ondas expansivas de "PERFECTO"
+            let currentBlock = null;
+            let score = 0;
+            let combo = 0;
+            let bestScore = parseInt(localStorage.getItem(STORAGE_KEY) || '0', 10);
+            let moveDirection = 1;
+            let currentAxis = 'x';  // Alterna entre 'x' y 'z'
+            let lastTime = 0;
+
+            // Suavizado de cámara
+            let targetCameraY = 10;
+            let targetLookAtY = 0;
+            let targetZoom = 1;
+
+            bestScoreEl.textContent = bestScore;
+
+            function createBlockMesh(width, height, depth, color) {
+                const geometry = new THREE.BoxGeometry(width, height, depth);
+                const material = new THREE.MeshLambertMaterial({ color });
+                return new THREE.Mesh(geometry, material);
+            }
+
+            function addStackBlock(x, y, z, width, depth, color) {
+                const mesh = createBlockMesh(width, BOX_HEIGHT, depth, color);
+                mesh.position.set(x, y, z);
+                scene.add(mesh);
+
+                const block = { mesh, x, y, z, width, depth, color };
+            function spawnPerfectRipple(x, y, z, width, depth, isGrowth = false) {
+                const borderGeo = new THREE.BoxGeometry(width + (isGrowth ? 0.18 : 0.08), isGrowth ? 0.14 : 0.08, depth + (isGrowth ? 0.18 : 0.08));
+                const borderMat = new THREE.MeshBasicMaterial({
+                    color: isGrowth ? 0xfff3b0 : 0xffffff,
+                    transparent: true,
+                    opacity: isGrowth ? 1 : 0.9
+                });
+                const mesh = new THREE.Mesh(borderGeo, borderMat);
+                mesh.position.set(x, y - BOX_HEIGHT / 2 + 0.04, z);
+                scene.add(mesh);
+
+                ripples.push({ mesh, life: 1, isGrowth });
+            }
+
+            function showPerfectBanner(text = '¡PERFECTO!', isGrowth = false) {
+                perfectBanner.textContent = text;
+                perfectBanner.classList.toggle('text-amber-200', isGrowth);
+                perfectBanner.classList.remove('hidden', 'perfect-pop');
+                void perfectBanner.offsetWidth; // Reinicia animación CSS
+                perfectBanner.classList.add('perfect-pop');
+            }
+
+            function updateComboUI(currentCombo) {
+                if (currentCombo <= 0) {
+                    comboIndicator.style.opacity = '0';
+                    comboDots.forEach(dot => {
+                        dot.className = 'w-2.5 h-2.5 rounded-full bg-white/30 transition-all duration-150';
+                    });
+                    return;
+                }
+
+                const progress = Math.min(currentCombo, COMBO_GROW_THRESHOLD);
+                comboValueEl.textContent = currentCombo;
+                comboIndicator.style.opacity = '1';
+
+                comboDots.forEach((dot, idx) => {
+                    if (idx < progress) {
+                        const isFull = currentCombo >= COMBO_GROW_THRESHOLD;
+                        dot.className = isFull
+                            ? 'w-2.5 h-2.5 rounded-full bg-amber-300 scale-110 shadow-[0_0_8px_rgba(252,211,77,0.9)] transition-all duration-150'
+                            : 'w-2.5 h-2.5 rounded-full bg-white scale-110 shadow-[0_0_6px_rgba(255,255,255,0.8)] transition-all duration-150';
+                    } else {
+                        dot.className = 'w-2.5 h-2.5 rounded-full bg-white/30 transition-all duration-150';
+                    }
+                });
+            }
+
+            function spawnPerfectRipple(x, y, z, width, depth) {
+                const borderGeo = new THREE.BoxGeometry(width + 0.08, 0.08, depth + 0.08);
+                const borderMat = new THREE.MeshBasicMaterial({
+                    color: 0xffffff,
+                    transparent: true,
+                    opacity: 0.9
+                });
+                const mesh = new THREE.Mesh(borderGeo, borderMat);
+                mesh.position.set(x, y - BOX_HEIGHT / 2 + 0.04, z);
+                scene.add(mesh);
+
+                ripples.push({ mesh, life: 1 });
+            }
+
+            function showPerfectBanner() {
+                perfectBanner.classList.remove('hidden', 'perfect-pop');
+                void perfectBanner.offsetWidth; // Reinicia animación CSS
+                perfectBanner.classList.add('perfect-pop');
+            }
+
+            function clearWorld() {
+                stack.forEach(b => {
+                    scene.remove(b.mesh);
+                    b.mesh.geometry.dispose();
+                    b.mesh.material.dispose();
+                });
+                overhangs.forEach(o => {
+                    scene.remove(o.mesh);
+                    o.mesh.geometry.dispose();
+                    o.mesh.material.dispose();
+                });
+                ripples.forEach(r => {
+                    scene.remove(r.mesh);
+                    r.mesh.geometry.dispose();
+                    r.mesh.material.dispose();
+                });
+                if (currentBlock) {
+                    scene.remove(currentBlock.mesh);
+                    currentBlock.mesh.geometry.dispose();
+                    currentBlock.mesh.material.dispose();
+                    currentBlock = null;
+                }
+                stack = [];
+                overhangs = [];
+                ripples = [];
+            }
+
+            function initBaseTower() {
+                clearWorld();
+                const baseColor = getBlockColor(0);
+                // Base fija con el mismo ancho y largo exacto (INITIAL_SIZE x INITIAL_SIZE)
+                // y altura 2.0, alineada en (0, 0) con su cara superior en y = BOX_HEIGHT / 2
+                const baseHeight = 2.0;
+                const baseGeo = new THREE.BoxGeometry(INITIAL_SIZE, baseHeight, INITIAL_SIZE);
+                const baseMat = new THREE.MeshLambertMaterial({ color: baseColor });
+                const baseMesh = new THREE.Mesh(baseGeo, baseMat);
+                baseMesh.position.set(0, (BOX_HEIGHT - baseHeight) / 2, 0);
+                scene.add(baseMesh);
+
+                stack.push({
+                    mesh: baseMesh,
+                    x: 0,
+                    y: 0,
+                    z: 0,
+                    width: INITIAL_SIZE,
+                    depth: INITIAL_SIZE,
+                    color: baseColor
+                });
+
+                updateDynamicBackground(0);
+                targetCameraY = 10;
+                targetLookAtY = 0;
+                targetZoom = 1;
+            }
+
+            // =========================================================================
+            // 7. FLUJO DE JUEGO: INICIO, CORTE Y GAME OVER
+            // =========================================================================
+            function startGame() {
+                initAudio();
+                initBaseTower();
+                score = 0;
+                combo = 0;
+                scoreEl.textContent = '0';
+                updateComboUI(0);
+
+                startScreen.classList.add('hidden');
+                gameoverScreen.classList.add('hidden');
+                gameoverScreen.classList.remove('flex');
+                scoreContainer.classList.remove('opacity-0');
+
+                gameState = 'playing';
+                spawnNextBlock();
+            }
+
+            function placeBlock() {
+                if (gameState !== 'playing' || !currentBlock) return;
+
+                const top = stack[stack.length - 1];
+                const curr = currentBlock;
+                const axis = currentAxis;
+                const delta = axis === 'x' ? curr.x - top.x : curr.z - top.z;
+                const overhangSize = Math.abs(delta);
+                const blockSize = axis === 'x' ? top.width : top.depth;
+                const overlap = blockSize - overhangSize;
+
+                // Caso 1: Fallo total (fuera de la base)
+                if (overlap <= 0.01) {
+                    const dir = delta >= 0 ? 1 : -1;
+                    addOverhang(curr.x, curr.y, curr.z, curr.width, curr.depth, curr.color, axis, dir);
+                    scene.remove(curr.mesh);
+                    curr.mesh.geometry.dispose();
+                    curr.mesh.material.dispose();
+                    currentBlock = null;
+                    triggerGameOver();
+                    return;
+                }
+
+                // Caso 2: ¡PERFECTO! (error dentro de tolerancia)
+                let newWidth = top.width;
+                let newDepth = top.depth;
+                let newX = top.x;
+                let newZ = top.z;
+
+                if (overhangSize <= PERFECT_TOLERANCE) {
+                    combo++;
+                    let grew = false;
+                    // Solo crece cuando se alcanza un combo de 5 ¡PERFECTO! seguidos
+                    if (combo >= COMBO_GROW_THRESHOLD) {
+                        if (axis === 'x') {
+                            const updatedWidth = Math.min(INITIAL_SIZE, newWidth + GROW_AMOUNT);
+                            grew = updatedWidth > newWidth;
+                            newWidth = updatedWidth;
+                        } else {
+                            const updatedDepth = Math.min(INITIAL_SIZE, newDepth + GROW_AMOUNT);
+                            grew = updatedDepth > newDepth;
+                            newDepth = updatedDepth;
+                        }
+                    }
+
+                    playPlaceSound(combo);
+                    spawnPerfectRipple(newX, curr.y, newZ, newWidth, newDepth, grew);
+                    showPerfectBanner(grew ? '¡TAMAÑO +!' : '¡PERFECTO!', grew);
+                    updateComboUI(combo);
+                } else {
+                    // Caso 3: Corte exacto en 3D
+                    combo = 0;
+                    updateComboUI(0);
+                    playPlaceSound(0);
+
+                    const dir = delta > 0 ? 1 : -1;
+                    if (axis === 'x') {
+                        newWidth = overlap;
+                        newX = top.x + delta / 2;
+                        const cutX = newX + dir * (newWidth / 2 + overhangSize / 2);
+                        addOverhang(cutX, curr.y, top.z, overhangSize, top.depth, curr.color, 'x', dir);
+                    } else {
+                        newDepth = overlap;
+                        newZ = top.z + delta / 2;
+                        const cutZ = newZ + dir * (newDepth / 2 + overhangSize / 2);
+                        addOverhang(top.x, curr.y, cutZ, top.width, overhangSize, curr.color, 'z', dir);
+                    }
+                }
+
+                // Reemplazar bloque móvil por bloque cortado/fijo
+                scene.remove(curr.mesh);
+                curr.mesh.geometry.dispose();
+                curr.mesh.material.dispose();
+                currentBlock = null;
+
+                addStackBlock(newX, curr.y, newZ, newWidth, newDepth, curr.color);
+
+                // Actualizar puntuación y cámara
+                score = stack.length - 1;
+                scoreEl.textContent = score;
+                updateDynamicBackground(score);
+
+                targetLookAtY = score * BOX_HEIGHT;
+                targetCameraY = 10 + targetLookAtY;
+
+                spawnNextBlock();
+            }
+
+            function triggerGameOver() {
+                gameState = 'gameover';
+                playGameOverSound();
+                updateComboUI(0);
+
+                let isNewRecord = false;
+                if (score > bestScore) {
+                    bestScore = score;
+                    localStorage.setItem(STORAGE_KEY, String(bestScore));
+                    bestScoreEl.textContent = bestScore;
+                    isNewRecord = true;
+                }
+
+                finalScoreEl.textContent = score;
+                finalBestEl.textContent = bestScore;
+                newRecordBadge.classList.toggle('hidden', !isNewRecord);
+
+                // Alejar cámara para mostrar la torre completa
+                const towerHeight = Math.max(stack.length * BOX_HEIGHT, 6);
+                targetLookAtY = towerHeight * 0.45;
+                targetCameraY = towerHeight * 0.45 + 10;
+                targetZoom = Math.max(0.32, Math.min(0.88, 12 / (towerHeight + 5)));
+
+                gameoverScreen.classList.remove('hidden');
+                gameoverScreen.classList.add('flex');
+            }
+
+            // =========================================================================
+            // 8. BUCLE PRINCIPAL DE ANIMACIÓN Y FÍSICA SIMPLE
+            // =========================================================================
+            function animate(now) {
+                requestAnimationFrame(animate);
+                const dt = Math.min((now - lastTime) / 1000, 0.05) || 0.016;
+                lastTime = now;
+
+                // Deslizamiento del bloque actual
+                if (gameState === 'playing' && currentBlock) {
+                    const speed = Math.min(BASE_SPEED + score * SPEED_INCREMENT, MAX_SPEED);
+                    const step = speed * dt * moveDirection;
+
+                    if (currentAxis === 'x') {
+                        currentBlock.x += step;
+                        if (currentBlock.x > MOVE_RANGE) {
+                            currentBlock.x = MOVE_RANGE;
+                            moveDirection = -1;
+                        } else if (currentBlock.x < -MOVE_RANGE) {
+                            currentBlock.x = -MOVE_RANGE;
+                            moveDirection = 1;
+                        }
+                    } else {
+                        currentBlock.z += step;
+                        if (currentBlock.z > MOVE_RANGE) {
+                            currentBlock.z = MOVE_RANGE;
+                            moveDirection = -1;
+                        } else if (currentBlock.z < -MOVE_RANGE) {
+                            currentBlock.z = -MOVE_RANGE;
+                            moveDirection = 1;
+                        }
+                    }
+                    currentBlock.mesh.position.set(currentBlock.x, currentBlock.y, currentBlock.z);
+                }
+
+                // Física de caída y rotación para bloques cortados
+                for (let i = overhangs.length - 1; i >= 0; i--) {
+                    const o = overhangs[i];
+                    o.vy -= GRAVITY * dt;
+                    o.mesh.position.x += o.vx * dt;
+                    o.mesh.position.y += o.vy * dt;
+                    o.mesh.position.z += o.vz * dt;
+                    o.mesh.rotation.x += o.rotX * dt;
+                    o.mesh.rotation.z += o.rotZ * dt;
+
+                    if (o.mesh.position.y < camera.position.y - 26) {
+                        scene.remove(o.mesh);
+                        o.mesh.geometry.dispose();
+                        o.mesh.material.dispose();
+                        overhangs.splice(i, 1);
+                    }
+                }
+
+                // Ondas de brillo expansivas de ¡PERFECTO!
+                for (let i = ripples.length - 1; i >= 0; i--) {
+                    const r = ripples[i];
+                    r.life -= dt * (r.isGrowth ? 1.6 : 2.2);
+                    if (r.life <= 0) {
+                        scene.remove(r.mesh);
+                        r.mesh.geometry.dispose();
+                        r.mesh.material.dispose();
+                        ripples.splice(i, 1);
+                    } else {
+                        const scale = 1 + (1 - r.life) * (r.isGrowth ? 1.05 : 0.65);
+                        r.mesh.scale.set(scale, 1, scale);
+                        r.mesh.material.opacity = r.life * (r.isGrowth ? 0.95 : 0.85);
+                    }
+                }
+
+                // Seguimiento suave de la cámara
+                camera.position.y += (targetCameraY - camera.position.y) * Math.min(1, dt * 6);
+                const currentLookY = camera.position.y - 10;
+                camera.lookAt(0, currentLookY, 0);
+
+                // Rotación suave de vista en Game Over para lucir la torre 3D
+                if (gameState === 'gameover') {
+                    const angle = now * 0.00035;
+                    const radius = 14.14;
+                    camera.position.x = Math.cos(angle) * radius;
+                    camera.position.z = Math.sin(angle) * radius;
+                    camera.lookAt(0, targetLookAtY, 0);
+                } else {
+                    camera.position.x += (10 - camera.position.x) * Math.min(1, dt * 6);
+                    camera.position.z += (10 - camera.position.z) * Math.min(1, dt * 6);
+                }
+
+                // Zoom suave
+                if (Math.abs(camera.zoom - targetZoom) > 0.001) {
+                    camera.zoom += (targetZoom - camera.zoom) * Math.min(1, dt * 3.5);
+                    camera.updateProjectionMatrix();
+                }
+
+                renderer.render(scene, camera);
+            }
+
+            // =========================================================================
+            // 9. EVENTOS DE ENTRADA (UN SOLO BOTÓN)
+            // =========================================================================
+            function handleAction(e) {
+                if (e.target.closest('#mute-btn') || e.target.closest('#start-btn') || e.target.closest('#restart-btn')) {
+                    return;
+                }
+                if (gameState === 'playing') {
+                    e.preventDefault();
+                    placeBlock();
+                }
+            }
+
+            window.addEventListener('pointerdown', handleAction, { passive: false });
+
+            window.addEventListener('keydown', (e) => {
+                if (e.code === 'Space') {
+                    e.preventDefault();
+                    if (e.repeat) return;
+                    if (gameState === 'playing') {
+                        placeBlock();
+                    } else if (gameState === 'menu' || gameState === 'gameover') {
+                        startGame();
+                    }
+                }
+            });
+
+            startBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                startGame();
+            });
+
+            restartBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                startGame();
+            });
+
+            muteBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                isMuted = !isMuted;
+                iconSoundOn.classList.toggle('hidden', isMuted);
+                iconSoundOff.classList.toggle('hidden', !isMuted);
+            });
+
+            // Arranque inicial
+            window.onload = () => {
+                initThree();
+                initBaseTower();
+                lastTime = performance.now();
+                requestAnimationFrame(animate);
+            };
+        })();
+    </script>
+</body>
+</html>
